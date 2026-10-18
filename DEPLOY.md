@@ -40,8 +40,9 @@ tag often won't roll out reliably. Bump the version each rebuild.
 
 Tags so far: `0.1.0`, `0.2.0`, `0.2.1` (live since 2026-08-21), `0.3.0` (structured output, 2026-10-06), **`0.4.0`**
 (non-blocking jobs, Ollama timings, both models resident — live since 2026-10-09; `tools/parity_check.py` all SAME
-against the built image before deploy), **`0.4.1`** (2026-10-17, built from source but not yet pushed:
-`OLLAMA_NUM_PARALLEL=2` and `OLLAMA_KV_CACHE_TYPE=q8_0` — see "Concurrency, timings" below). Before a deploy that touches the request path, run
+against the built image before deploy), **`0.4.1`** (`OLLAMA_NUM_PARALLEL=2` and `OLLAMA_KV_CACHE_TYPE=q8_0` — see "Concurrency, timings" below;
+parity SAME, pushed and live since 2026-10-18 — the first parallel probe still saw one slot, so check the endpoint
+env doesn't pin `OLLAMA_NUM_PARALLEL=1`). Before a deploy that touches the request path, run
 `python tools/parity_check.py <ollama url>` against the new image — see the "Concurrency, timings" section. Pick the next number after the last one you pushed (`docker images brianlandes/runpod-worker-ollama` lists
 what you've built).
 
@@ -296,3 +297,11 @@ docker buildx build --platform linux/amd64 \
 docker buildx imagetools inspect brianlandes/runpod-worker-ollama:$TAG   # verify amd64
 # RunPod console → endpoint → Container Image = brianlandes/runpod-worker-ollama:0.1.1 → Save
 ```
+
+## The caller mirrors this worker (2026-10-18)
+
+Alsion's local path sends every call as the job prod sends and routes it the way `src/engine.py` does — a copy of
+this routing lives in Alsion's `shared/runpod_mirror.py`, with this image's server env (`SERVER_ENV`). Its
+`tests/unit/test_runpod_mirror.py` loads `src/utils.py` + `src/engine.py` from this repo and fails when the two
+drift, and pins `SERVER_ENV` to this Dockerfile. **A change to the routing or to an `ENV` here needs the same
+change there** (and `WORKER_VERSION` bumped on deploy) — the test says so on the caller's next run.
