@@ -312,7 +312,7 @@ the existing endpoint — same template, env and settings — and changing only 
 2. **Container Image** = `brianlandes/runpod-worker-ollama:<version>-artemis`.
 3. **GPUs: 24 GB only** (`AMPERE_24`, `ADA_24`) — Artemis IQ4_XS takes ~20.0 GiB at 8192 × 2 slots q8_0, plus
    nomic-embed ~0.7 GiB: ~21.1 GiB of 24 (measured locally on Ollama 0.30.10, 2026-11-13). It does not fit 20 GB.
-4. **Container disk ≥ 25 GB** (the image is ~3 GB bigger than Cydonia's).
+4. **Container disk 20 GB**, as Cydonia's — the image isn't held on it (the artemis endpoint's workers reached ready on 20 GB, 2026-11-17).
 5. Leave the env as the clone copied it (context 8192, 2 slots, q8_0). Save; note the new endpoint id.
 6. First request: `ollama ps` in the worker log should list both models at 100% GPU.
 
