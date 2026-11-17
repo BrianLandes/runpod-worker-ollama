@@ -38,7 +38,7 @@ Edit whatever you need under [`src/`](./src) (handler/engine/startup) or config.
 **Do not reuse the same tag.** RunPod (and Docker) cache by tag, so pushing over an existing
 tag often won't roll out reliably. Bump the version each rebuild.
 
-Tags so far: `0.1.0`, `0.2.0`, `0.2.1` (live since 2026-08-21), `0.3.0` (structured output, 2026-10-06), **`0.4.0`**
+Tags so far (the `-artemis` variant of a version is the same code — see Variants below): `0.1.0`, `0.2.0`, `0.2.1` (live since 2026-08-21), `0.3.0` (structured output, 2026-10-06), **`0.4.0`**
 (non-blocking jobs, Ollama timings, both models resident — live since 2026-10-09; `tools/parity_check.py` all SAME
 against the built image before deploy), **`0.4.1`** (`OLLAMA_NUM_PARALLEL=2` and `OLLAMA_KV_CACHE_TYPE=q8_0` — see "Concurrency, timings" below;
 parity SAME, pushed and live since 2026-10-18 — the first parallel probe still saw one slot, so check the endpoint
@@ -285,6 +285,39 @@ Example request bodies also live in [`test_inputs/`](./test_inputs).
 | Embeddings return `Invalid route`         | Old image without the `/v1/embeddings` handler — rebuild & redeploy.         |
 | Embeddings/model error "does not support" | Embedding model used for generation (or vice-versa). Match `model` to route. |
 | Very slow first request                   | Cold start = image pull on a fresh host (models are baked in, ~15GB). Cached per host after the first pull; don't attach a volume. |
+
+---
+
+## Variants: one image, two text models (2026-11-17)
+
+The worker is built in **variants** that differ only in the baked text model — [`variants.txt`](./variants.txt):
+
+| Variant | Tag | `TEXT_MODEL` | Endpoint |
+|---|---|---|---|
+| `cydonia` | `<version>` (as before) | Cydonia-24B Q4_K_M | `kblraefnolgdaw` |
+| `artemis` | `<version>-artemis` | Artemis-31B IQ4_XS | its own endpoint |
+
+Same Dockerfile, code, embed model and server settings, so every fix ships to both by rebuilding each:
+
+```bash
+./build.sh artemis 0.4.1 --push     # brianlandes/runpod-worker-ollama:0.4.1-artemis
+./build.sh all 0.4.2 --push         # both variants of a new version
+./build.sh artemis 0.4.1            # build locally only (--load), no push
+```
+
+Each variant is its **own RunPod endpoint** (an endpoint serves one image). A new one is created once, by copying
+the existing endpoint — same template, env and settings — and changing only the container image and disk:
+
+1. RunPod console → Serverless → the Cydonia endpoint → **⋯ → Clone** (or New Endpoint from the same template).
+2. **Container Image** = `brianlandes/runpod-worker-ollama:<version>-artemis`.
+3. **GPUs: 24 GB only** (`AMPERE_24`, `ADA_24`) — Artemis IQ4_XS takes ~20.0 GiB at 8192 × 2 slots q8_0, plus
+   nomic-embed ~0.7 GiB: ~21.1 GiB of 24 (measured locally on Ollama 0.30.10, 2026-11-13). It does not fit 20 GB.
+4. **Container disk ≥ 25 GB** (the image is ~3 GB bigger than Cydonia's).
+5. Leave the env as the clone copied it (context 8192, 2 slots, q8_0). Save; note the new endpoint id.
+6. First request: `ollama ps` in the worker log should list both models at 100% GPU.
+
+Artemis is a Gemma-4 build: every answer opens with an empty reasoning channel (`<|channel>thought<channel|>`).
+The worker passes it through; the caller strips it (alsion `model_utils.strip_reasoning_channel`).
 
 ---
 

@@ -1,0 +1,11 @@
+# One image, several text models: each line is a variant of this worker, built from the same Dockerfile with a
+# different TEXT_MODEL. Only the baked text model differs — the code, the embed model (nomic-embed-text), the Ollama
+# version and every server setting are the same, so a fix ships to all variants by rebuilding each.
+#
+#   ./build.sh <variant> <version> [--push]   →   brianlandes/runpod-worker-ollama:<version><tag_suffix>
+#
+# The caller (alsion shared/runpod_endpoints.py) keeps the same table — its test fails when the two drift.
+#
+# name      tag_suffix   TEXT_MODEL
+cydonia     -            hf.co/TheDrummer/Cydonia-24B-v4.3-GGUF:Q4_K_M
+artemis     -artemis     hf.co/bartowski/TheDrummer_Artemis-31B-v1.2-GGUF:IQ4_XS
